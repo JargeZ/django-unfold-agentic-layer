@@ -52,7 +52,7 @@ claude mcp add --transport http unfold-mcp-demo "https://django-formula-admin-ag
 
 ## Установка
 
-**Требования:** Python 3.11+, Django 5.2+, `django-unfold` 0.91+.
+**Требования:** Python 3.13+, Django 5.2+, `django-unfold` 0.111+.
 
 **1. Установите пакет** из git:
 
@@ -282,7 +282,7 @@ uv run pre-commit install   # проверка секретов (gitleaks, truff
 cd packages/django-unfold-agentic-layer
 uv run pytest
 cd ../..
-uv run tox run-parallel -c packages/django-unfold-agentic-layer   # матрица CI: Python 3.11–3.14 × Django 5.2, 6.0, 6.1
+uv run tox run-parallel -c packages/django-unfold-agentic-layer   # матрица CI: Python 3.13–3.14 × Django 5.2, 6.0, 6.1
 ```
 
 Тесты поднимают одноразовый Django-проект (`django_test_app/`) и гоняют реальные MCP-запросы через `/mcp`.
