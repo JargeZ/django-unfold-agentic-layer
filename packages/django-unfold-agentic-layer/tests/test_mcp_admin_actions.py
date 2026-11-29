@@ -6,10 +6,16 @@ groups). ``actions_submit_line`` and Django's ``delete_selected`` are
 deliberately not exposed (see ExtractActionTools).
 """
 
+import base64
+
 import pytest
 from server.apps.blog.models import BlogPost
 
 from tests.test_mcp_admin_tools import _call_tool, _modern_rpc, _rpc
+
+
+def _upload(name: str, content: bytes) -> dict:
+    return {"name": name, "content": base64.b64encode(content).decode()}
 
 
 def _run_tools(client):
@@ -181,3 +187,59 @@ def test_action_tools_follow_admin_permissions(
 
     bearer_login(client, staff_user_without_permissions)
     assert _run_tools(client) == {}
+
+
+@pytest.mark.django_db
+def test_dialog_file_field_reaches_the_action(client, bearer_login, staff_user, settings):
+    bearer_login(client, staff_user)
+    tool = "run_blog_blogpost_import_post"
+    schema = _run_tools(client)[tool]["inputSchema"]
+    assert schema["properties"]["attachment"]["anyOf"][0]["properties"]["content"] == {
+        "format": "base64",
+        "type": "string",
+    }
+
+    missing = _call_tool(client, tool, {"title": "x"})
+    assert missing["success"] is False
+    assert [error["code"] for error in missing["errors"]["attachment"]] == ["required"]
+    bad_base64 = {"title": "x", "attachment": {"name": "a.txt", "content": "%%%"}}
+    assert _call(client, tool, bad_base64)["isError"] is True
+    assert not BlogPost.objects.exists()
+
+    imported = _call_tool(client, tool, {"title": "x", "attachment": _upload("a.txt", b"hello")})
+    assert imported["success"] is True
+    assert imported["messages"][0]["message"] == "Imported 'a.txt'."
+    assert BlogPost.objects.get().body == "hello"
+
+    # The validation before a confirmation (dry_run) sees the file too.
+    settings.UNFOLD_AGENTIC_LAYER = {"CONFIRM_WRITES": True}
+    assert (
+        "errors"
+        in _modern_rpc(client, "tools/call", {"name": tool, "arguments": {"title": "y"}})[
+            "content"
+        ][0]["text"]
+    )
+    asked = _modern_rpc(
+        client,
+        "tools/call",
+        {"name": tool, "arguments": {"title": "y", "attachment": _upload("b.txt", b"bye")}},
+    )
+    assert "inputRequests" in asked
+    assert BlogPost.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_instance_dialog_file_field_is_optional(client, bearer_login, staff_user):
+    post = BlogPost.objects.create(title="Post", body="Old", author=staff_user)
+    bearer_login(client, staff_user)
+    tool = "run_blog_blogpost_replace_body"
+
+    sent = _call_tool(client, tool, {"pk": post.pk, "attachment": _upload("a.txt", b"New")})
+    assert sent["messages"][0]["message"] == ("FILES: ['attachment'], POST: ['_form_submitted'].")
+    post.refresh_from_db()
+    assert post.body == "New"
+
+    omitted = _call_tool(client, tool, {"pk": post.pk})
+    assert omitted["messages"][0]["message"] == "FILES: [], POST: ['_form_submitted']."
+    post.refresh_from_db()
+    assert post.body == ""
