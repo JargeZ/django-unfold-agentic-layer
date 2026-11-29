@@ -15,6 +15,7 @@ from django_unfold_agentic_layer.resources.actions._shared import (
     drop_secret_placeholders,
     to_form_data,
 )
+from django_unfold_agentic_layer.resources.actions.create_model_instance import split_uploads
 from django_unfold_agentic_layer.resources.actions.get_admin_model_instance import (
     GetAdminModelInstance,
 )
@@ -42,7 +43,9 @@ class RunAdminAction(BaseLogicAction):
       choices and selects the queryset from ``_selected_action`` pks;
     - ``model``/``instance``: the Unfold action method itself, whose
       decorator re-checks ``permissions`` (object-level for an instance) and
-      binds the dialog form from ``request.POST``.
+      binds the dialog form from ``request.POST``. It does not pass
+      ``request.FILES``: a dialog form with a file field must read them itself
+      (README, "File fields in dialog actions").
 
     No transaction, on purpose: the admin runs neither kind inside one
     (``changelist_view`` and Unfold's ``admin_view``-wrapped action URLs), so
@@ -68,13 +71,16 @@ class RunAdminAction(BaseLogicAction):
         if action.scope != "instance" and not model_admin.has_view_permission(request):
             raise PermissionDenied("You do not have permission to view this model.")
         form_fields = self._form_fields(model_admin, action)
+        # A file goes to FILES only, as in a browser's multipart POST.
+        data, files = split_uploads(data)
         post = self._form_data(
             to_form_data(form_fields, drop_secret_placeholders(form_fields, data))
         )
         action_request = copy.copy(request)
         action_request.method = "POST"
         action_request.POST = post
-        action_request._files = MultiValueDict()  # FILES is a read-only property over this
+        # FILES is a read-only property over this.
+        action_request._files = MultiValueDict({name: [file] for name, file in files.items()})
         action_request._messages = messages = CollectedMessages(action_request)
         referer = self._referer(model_admin, request, pk)
         action_request.META = {**request.META, "HTTP_REFERER": referer}
@@ -129,7 +135,9 @@ class RunAdminAction(BaseLogicAction):
             if unfold_action.dialog is not None:
                 post["_form_submitted"] = "True"
                 form_class = unfold_action.dialog.get("form_class") or BaseDialogForm
-                form = form_class(data=post, request=action_request, object_id=pk)
+                form = form_class(
+                    data=post, files=action_request.FILES, request=action_request, object_id=pk
+                )
                 if not form.is_valid():
                     return ActionResult(
                         success=False, errors=form.errors.get_json_data(escape_html=True)

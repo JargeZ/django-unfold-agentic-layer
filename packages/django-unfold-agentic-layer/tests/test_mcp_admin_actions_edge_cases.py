@@ -314,10 +314,12 @@ def test_view_only_staff_gets_exactly_the_unrestricted_actions(
         "run_blog_blogpost_create_draft",
         "run_blog_blogpost_export_all_posts",
         "run_blog_blogpost_feature_post",
+        "run_blog_blogpost_import_post",
         # has_pin_permission(request, object_id) can't be decided without an
         # instance, so it's listed — and checked on the real one when run.
         "run_blog_blogpost_pin_post",
         "run_blog_blogpost_publish_posts",
+        "run_blog_blogpost_replace_body",
         "run_blog_blogpost_set_status",
     ]
     assert _call(client, "run_blog_blogpost_pin_post", {"pk": str(post.pk)})["isError"]

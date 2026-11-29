@@ -101,6 +101,38 @@
           }),
           dict({
             'dangerous': False,
+            'description': 'Import post. Runs on blog posts as a whole, without selecting any.',
+            'fields': list([
+              dict({
+                'choices': None,
+                'help_text': '',
+                'name': 'title',
+                'parts': None,
+                'python_type': 'str',
+                'related_resource_uri': None,
+                'required': True,
+                'title': 'title',
+                'write_only': False,
+              }),
+              dict({
+                'choices': None,
+                'help_text': '',
+                'name': 'attachment',
+                'parts': None,
+                'python_type': 'file',
+                'related_resource_uri': None,
+                'required': True,
+                'title': 'attachment',
+                'write_only': False,
+              }),
+            ]),
+            'name': 'import_post',
+            'scope': 'model',
+            'title': 'Import post',
+            'tool_name': 'run_blog_blogpost_import_post',
+          }),
+          dict({
+            'dangerous': False,
             'description': 'Feature this post. Runs on one blog post (pass its pk).',
             'fields': list([
             ]),
@@ -176,6 +208,27 @@
           }),
           dict({
             'dangerous': False,
+            'description': 'Replace body. Replace body from a file. Runs on one blog post (pass its pk).',
+            'fields': list([
+              dict({
+                'choices': None,
+                'help_text': '',
+                'name': 'attachment',
+                'parts': None,
+                'python_type': 'file',
+                'related_resource_uri': None,
+                'required': False,
+                'title': 'attachment',
+                'write_only': False,
+              }),
+            ]),
+            'name': 'replace_body',
+            'scope': 'instance',
+            'title': 'Replace body',
+            'tool_name': 'run_blog_blogpost_replace_body',
+          }),
+          dict({
+            'dangerous': False,
             'description': 'Pin this post. Runs on one blog post (pass its pk).',
             'fields': list([
             ]),
@@ -194,6 +247,10 @@
           dict({
             'key': 'blog_blogpost_create_draft',
             'title': 'Create draft',
+          }),
+          dict({
+            'key': 'blog_blogpost_import_post',
+            'title': 'Import post',
           }),
         ]),
         'can_add': True,
@@ -339,6 +396,10 @@
           dict({
             'key': 'blog_blogpost_append_note',
             'title': 'Append note',
+          }),
+          dict({
+            'key': 'blog_blogpost_replace_body',
+            'title': 'Replace body',
           }),
           dict({
             'key': 'blog_blogpost_pin_post',
