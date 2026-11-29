@@ -23,14 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
+        # django-unfold 0.111+ (htmx 4) requires Python 3.13+.
+        python: ["3.13", "3.14"]
         django: ["52", "60", "61"]
-        exclude:
-          # Django 6.x requires Python 3.12+.
-          - python: "3.11"
-            django: "60"
-          - python: "3.11"
-            django: "61"
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

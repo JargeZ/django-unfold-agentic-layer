@@ -6,7 +6,7 @@ dev = ["pre-commit>=4.6", "ruff>=0.6", "tox>=4.67", "tox-uv>=1.29"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "S"]

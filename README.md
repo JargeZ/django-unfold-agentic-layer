@@ -52,7 +52,7 @@ No separate process, works under both WSGI and ASGI.
 
 ## Installation
 
-**Requirements:** Python 3.11+, Django 5.2+, `django-unfold` 0.91+.
+**Requirements:** Python 3.13+, Django 5.2+, `django-unfold` 0.111+.
 
 **1. Install the package** from git:
 
@@ -281,7 +281,7 @@ uv run pre-commit install   # secret scanning (gitleaks, trufflehog) + ruff, and
 cd packages/django-unfold-agentic-layer
 uv run pytest
 cd ../..
-uv run tox run-parallel -c packages/django-unfold-agentic-layer   # the CI matrix: Python 3.11–3.14 × Django 5.2, 6.0, 6.1
+uv run tox run-parallel -c packages/django-unfold-agentic-layer   # the CI matrix: Python 3.13–3.14 × Django 5.2, 6.0, 6.1
 ```
 
 The tests boot a throwaway Django project (`django_test_app/`) and drive real MCP requests through `/mcp`.
