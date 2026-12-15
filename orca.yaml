@@ -3,5 +3,7 @@ environmentRecipes:
     name: Local Docker
     # One container per workspace: its checkout is the workspace (no extra "primary" entry).
     checkoutMode: provisioned-root
-    create: ./orca-vm/docker-create.sh
-    destroy: ./orca-vm/docker-destroy.sh
+    create: ./.orca-vm/docker-create.sh
+    destroy: ./.orca-vm/docker-destroy.sh
+    suspend: ./.orca-vm/docker-suspend.sh
+    resume: ./.orca-vm/docker-resume.sh
