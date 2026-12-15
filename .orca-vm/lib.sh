@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Sourced by the recipe scripts. stdout is reserved for each script's final JSON.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+: "${USER:=$(id -un)}"  # unset under docker exec and cron; set -u fails on $USER
 # shellcheck source=config.sh
 source "$here/config.sh"
 
@@ -47,7 +48,7 @@ secret_set() {  # secret_set <name> <label> <comment> <token>
   echo "Saved to $(secret_where "$1")." >&2
 }
 
-# Coding agents. Each one logs in once (orca-docker-vm/<id>-login.sh, a step of prepare.sh) into its own
+# Coding agents. Each one logs in once (.orca-vm/<id>-login.sh, a step of prepare.sh) into its own
 # Docker volume shared by every workspace; docker-create.sh mounts and checks the agents whose volume
 # exists. Per agent: <id>_volume (copier.yml + config.sh.jinja), <id>_label, <id>_mount, <id>_check (a
 # login check run over SSH), <id>_run. Adding one = an entry here, <id>-login.sh, install in infra.Dockerfile.
@@ -79,12 +80,59 @@ secret_set() {  # secret_set <name> <label> <comment> <token>
   opencode_run() { docker run --rm -u dev --entrypoint opencode -v "$opencode_mount" "$@"; }  # opencode_run [-it] <image> <args>
 }
 
+# Unattended mode (--yes, or stdin is not a terminal): no prompts and no `docker run -it`. A step that
+# needs a person (agent login, git token) fails with exit code 3, and the last stderr line says what
+# to run by hand: callers such as meta show only that line.
+yes=""
+# shellcheck disable=SC2034  # yes is read by the sourcing script
+parse_yes() {  # parse_yes "$@": for scripts whose only flag is --yes
+  local arg
+  for arg; do
+    case "$arg" in --yes) yes=1 ;; *) echo "Usage: $0 [--yes]" >&2; exit 2 ;; esac
+  done
+  [ -t 0 ] || yes=1
+}
+needs_person() { echo "$1" >&2; exit 3; }  # needs_person <what is wrong: what to run>
+
+# The host's `docker` is Podman (podman-docker or a wrapper script), not Docker Engine.
+host_is_podman() { docker --version 2>/dev/null | grep -qi podman; }
+
+# The Orca CLI: `orca` on macOS, `orca-ide` on Linux. On Linux `orca` can be the GNOME screen reader
+# or a launcher left over from an old AppImage, so orca-ide goes first and the CLI must run.
+find_orca() {  # prints the CLI's path, or fails
+  local c
+  for c in orca-ide orca; do
+    if command -v "$c" >/dev/null && "$c" --version >/dev/null 2>&1; then command -v "$c"; return; fi
+  done
+  echo "No working Orca CLI ('orca' on macOS, 'orca-ide' on Linux) on PATH: install it from Orca's settings" >&2
+  return 1
+}
+
+# Podman's `volume create` fails on an existing volume; Docker's is a no-op.
+ensure_volume() { docker volume inspect "$1" >/dev/null 2>&1 || docker volume create "$1" >/dev/null; }
+
+# Agents set up = those whose login volume exists; docker-base-image.sh installs only these.
+volume_agents() {
+  local a
+  for a in "${agents[@]}"; do
+    if docker volume inspect "$(agent_var "$a" volume)" >/dev/null 2>&1; then printf '%s ' "$a"; fi
+  done
+}
+# Agents installed in the image (label set by infra.Dockerfile), space-padded for *" <id> "* matches.
+image_agents() { printf ' %s ' "$(docker image inspect -f '{{index .Config.Labels "orca.agents"}}' "$image" 2>/dev/null)"; }
+
+require_agent_image() {  # require_agent_image <id>: for <id>-login.sh, after its volume is created
+  docker image inspect "$image" >/dev/null 2>&1 || { echo "No image $image: run .orca-vm/docker-base-image.sh" >&2; exit 1; }
+  [[ "$(image_agents)" == *" $1 "* ]] \
+    || { echo "$(agent_var "$1" label) is not in $image: run .orca-vm/docker-base-image.sh" >&2; exit 1; }
+}
+
 # Token scoped to this repo only; never the host's broad `gh auth token`.
 git_token() { printf '%s' "${ORCA_GIT_TOKEN:-$(secret_get "$git_token_keychain_service")}"; }
 
 require_git_token() {
   token="$(git_token)"
-  [ -n "$token" ] || { echo "No git token: run orca-docker-vm/git-token-setup.sh (or set ORCA_GIT_TOKEN)" >&2; exit 1; }
+  [ -n "$token" ] || { echo "No git token: run .orca-vm/git-token-setup.sh (or set ORCA_GIT_TOKEN)" >&2; exit 1; }
   export "$git_token_env=$token"
 }
 

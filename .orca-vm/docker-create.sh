@@ -13,15 +13,18 @@ set -euo pipefail
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
-docker image inspect "$image" >/dev/null 2>&1 || { echo "No image $image: run orca-docker-vm/docker-base-image.sh" >&2; exit 1; }
+docker image inspect "$image" >/dev/null 2>&1 || { echo "No image $image: run .orca-vm/docker-base-image.sh" >&2; exit 1; }
 # Agents set up by prepare.sh = those whose login volume exists. Checked first: `docker run -v` would
-# silently create an empty, logged-out volume.
+# silently create an empty, logged-out volume. The image has only the agents that had a volume at build time.
 enabled=() mounts=()
+with_volume=" $(volume_agents)" in_image="$(image_agents)"
 for a in "${agents[@]}"; do
-  if docker volume inspect "$(agent_var "$a" volume)" >/dev/null 2>&1; then
-    enabled+=("$a"); mounts+=(-v "$(agent_var "$a" mount)")
+  if [[ "$with_volume" != *" $a "* ]]; then
+    echo "$(agent_var "$a" label) is not set up (no volume '$(agent_var "$a" volume)'), skipping it; .orca-vm/prepare.sh adds it." >&2
+  elif [[ "$in_image" != *" $a "* ]]; then
+    echo "$(agent_var "$a" label) is not in $image, skipping it; .orca-vm/docker-base-image.sh adds it." >&2
   else
-    echo "$(agent_var "$a" label) is not set up (no volume '$(agent_var "$a" volume)'), skipping it; orca-docker-vm/prepare.sh adds it." >&2
+    enabled+=("$a"); mounts+=(-v "$(agent_var "$a" mount)")
   fi
 done
 require_git_token
@@ -39,21 +42,37 @@ name="$(printf 'orca-%s-%s' "${ORCA_RECIPE_ID:-docker}" "${ORCA_VM_INSTANCE_ID:-
 ok=0
 trap '[ "$ok" = 1 ] || { docker logs "$name" >&2 2>&1 || true; docker rm -fv "$name" >/dev/null 2>&1 || true; }' EXIT
 
-run_opts=()
+run_opts=() cmd=()
 # Podman (copier `podman`), rootless inside without --privileged: its user namespaces need seccomp and
 # AppArmor off and an unmasked /proc, slirp4netns needs /dev/net/tun; storage is an anonymous volume,
-# removed by `docker rm -v` in docker-destroy.sh. --init reaps the background service.
-[ "$podman" != true ] || run_opts+=(--init --device /dev/net/tun -v /home/dev/.local/share/containers
-  --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
-docker run -d --name "$name" -p 127.0.0.1::22 ${run_opts[@]+"${run_opts[@]}"} ${mounts[@]+"${mounts[@]}"} \
-  -e "ORCA_SSH_PUBLIC_KEY=$(cat "$key.pub")" "$image" >&2
-port="$(docker port "$name" 22/tcp | head -1 | sed 's/.*://')"
+# removed by `docker rm -v` in docker-destroy.sh. An init reaps the background service.
+if [ "$podman" = true ]; then
+  run_opts+=(--device /dev/net/tun -v /home/dev/.local/share/containers
+    --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
+  # A Podman host labels containers container_t, which SELinux denies the tun device: its type for nested
+  # engines instead, which can't exec the host's --init binary, so the image's catatonit is the init.
+  # Docker Engine labels nothing unless its daemon enables SELinux.
+  if host_is_podman; then
+    run_opts+=(--security-opt label=type:container_engine_t --entrypoint /usr/bin/catatonit)
+    cmd=(-- /usr/local/bin/orca-docker-ssh-entrypoint)
+  else
+    run_opts+=(--init)
+  fi
+fi
+# An explicit network: a host default of netns="host" (containers.conf in quay.io/podman/stable-like
+# hosts) drops -p and shares one network between all workspaces. Docker and Podman both accept bridge.
+docker run -d --name "$name" --network bridge -p 127.0.0.1::22 ${run_opts[@]+"${run_opts[@]}"} ${mounts[@]+"${mounts[@]}"} \
+  -e "ORCA_SSH_PUBLIC_KEY=$(cat "$key.pub")" "$image" ${cmd[@]+"${cmd[@]}"} >&2
 
-host_key=""
+port="" host_key=""
 for _ in $(seq 50); do
-  host_key="$(docker exec "$name" cat /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null | cut -d' ' -f1,2)" && [ -n "$host_key" ] && break
+  port="$(docker port "$name" 22/tcp 2>/dev/null | head -1 | sed 's/.*://')"
+  host_key="$(docker exec "$name" cat /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null | cut -d' ' -f1,2)" || true
+  [ -z "$port" ] || [ -z "$host_key" ] || break
   sleep 0.2
 done
+[ -n "$port" ] || { echo "SSH port 22 of $name is not published on the host (network mode:" \
+  "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name" 2>&1)); check the engine's network config" >&2; exit 1; }
 [ -n "$host_key" ] || { echo "container never generated an SSH host key" >&2; exit 1; }
 
 # Host key read via trusted `docker exec`, so replacing a reused port's entry is safe.
@@ -77,14 +96,16 @@ docker exec -i -u dev "$name" bash -s <<<"$(sync_script)" >&2 \
 
 # Checks what an Orca session actually gets: SSH login env, each agent's auth, git auth.
 ssh_opts=(-i "$key" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes)
-for _ in $(seq 50); do
+# Fails here, not in the agent checks, so an SSH problem is not reported as a logged-out agent.
+for i in $(seq 50); do
   ssh "${ssh_opts[@]}" dev@127.0.0.1 true 2>/dev/null && break
+  [ "$i" != 50 ] || { ssh "${ssh_opts[@]}" dev@127.0.0.1 true >&2 || true; echo "No SSH to dev@127.0.0.1:$port" >&2; exit 1; }
   sleep 0.2
 done
 for a in ${enabled[@]+"${enabled[@]}"}; do
   # shellcheck disable=SC2029  # the check runs remotely, as written in lib.sh
   ssh "${ssh_opts[@]}" dev@127.0.0.1 "$(agent_var "$a" check)" >&2 \
-    || { echo "$(agent_var "$a" label) is not logged in (volume '$(agent_var "$a" volume)'): run orca-docker-vm/prepare.sh" >&2; exit 1; }
+    || { echo "$(agent_var "$a" label) is not logged in (volume '$(agent_var "$a" volume)'): run .orca-vm/prepare.sh" >&2; exit 1; }
 done
 if [ "$podman" = true ]; then
   for i in $(seq 50); do

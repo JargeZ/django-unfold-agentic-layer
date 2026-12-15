@@ -5,7 +5,13 @@ payload="$(cat)"
 resource_id="$(jq -r '.recipeResult.userData.resourceId // empty' <<<"$payload")"
 host_key="$(jq -r '.recipeResult.userData.hostKey // empty' <<<"$payload")"
 port="$(jq -r '.recipeResult.connection.target.port // empty' <<<"$payload")"
-[ -n "$resource_id" ] || { echo "No resource id in lifecycle payload" >&2; exit 1; }
+# A create that failed or was cut off has no recipeResult: build the name the way docker-create.sh does.
+instance_id="$(jq -r '.instanceId // empty' <<<"$payload")"
+instance_id="${instance_id:-${ORCA_VM_INSTANCE_ID:-}}"
+if [ -z "$resource_id" ] && [ -n "$instance_id" ]; then
+  resource_id="$(printf 'orca-%s-%s' "${ORCA_RECIPE_ID:-docker}" "$instance_id" | tr -c 'a-zA-Z0-9_.-' '-' | cut -c1-60)"
+fi
+[ -n "$resource_id" ] || { echo "No resource id or instance id in lifecycle payload" >&2; exit 1; }
 
 docker rm -fv "$resource_id" >&2  # -v: the Podman storage volume, if any
 
