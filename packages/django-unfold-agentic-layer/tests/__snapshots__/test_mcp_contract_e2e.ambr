@@ -1162,6 +1162,61 @@
             ]),
           }),
         }),
+        'description': 'Import post. Runs on blog posts as a whole, without selecting any.',
+        'inputSchema': dict({
+          'additionalProperties': False,
+          'properties': dict({
+            'attachment': dict({
+              'anyOf': list([
+                dict({
+                  'description': 'A file to upload: its file name and its base64-encoded content.',
+                  'properties': dict({
+                    'content': dict({
+                      'format': 'base64',
+                      'type': 'string',
+                    }),
+                    'name': dict({
+                      'type': 'string',
+                    }),
+                  }),
+                  'required': list([
+                    'name',
+                    'content',
+                  ]),
+                  'type': 'object',
+                }),
+                dict({
+                  'type': 'null',
+                }),
+              ]),
+              'default': None,
+              'description': 'attachment (required)',
+            }),
+            'title': dict({
+              'anyOf': list([
+                dict({
+                  'type': 'string',
+                }),
+                dict({
+                  'type': 'null',
+                }),
+              ]),
+              'default': None,
+              'description': 'title (required)',
+            }),
+          }),
+          'type': 'object',
+        }),
+        'name': 'run_blog_blogpost_import_post',
+        'title': 'Run Blog Blogpost Import Post',
+      }),
+      dict({
+        '_meta': dict({
+          'fastmcp': dict({
+            'tags': list([
+            ]),
+          }),
+        }),
         'description': 'Feature this post. Runs on one blog post (pass its pk).',
         'inputSchema': dict({
           'additionalProperties': False,
@@ -1307,6 +1362,63 @@
         }),
         'name': 'run_blog_blogpost_append_note',
         'title': 'Run Blog Blogpost Append Note',
+      }),
+      dict({
+        '_meta': dict({
+          'fastmcp': dict({
+            'tags': list([
+            ]),
+          }),
+        }),
+        'description': 'Replace body. Replace body from a file. Runs on one blog post (pass its pk).',
+        'inputSchema': dict({
+          'additionalProperties': False,
+          'properties': dict({
+            'attachment': dict({
+              'anyOf': list([
+                dict({
+                  'description': 'A file to upload: its file name and its base64-encoded content.',
+                  'properties': dict({
+                    'content': dict({
+                      'format': 'base64',
+                      'type': 'string',
+                    }),
+                    'name': dict({
+                      'type': 'string',
+                    }),
+                  }),
+                  'required': list([
+                    'name',
+                    'content',
+                  ]),
+                  'type': 'object',
+                }),
+                dict({
+                  'type': 'null',
+                }),
+              ]),
+              'default': None,
+              'description': 'attachment',
+            }),
+            'pk': dict({
+              'anyOf': list([
+                dict({
+                  'type': 'string',
+                }),
+                dict({
+                  'type': 'integer',
+                }),
+              ]),
+              'description': 'Primary key of the instance to run the action on.',
+            }),
+          }),
+          'required': list([
+            'pk',
+          ]),
+          'type': 'object',
+        }),
+        'name': 'run_blog_blogpost_replace_body',
+        'title': 'Run Blog Blogpost Replace Body',
       }),
       dict({
         '_meta': dict({

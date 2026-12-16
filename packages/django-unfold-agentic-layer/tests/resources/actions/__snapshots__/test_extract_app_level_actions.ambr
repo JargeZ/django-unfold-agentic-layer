@@ -9,5 +9,9 @@
       'key': 'blog_blogpost_create_draft',
       'title': 'Create draft',
     }),
+    dict({
+      'key': 'blog_blogpost_import_post',
+      'title': 'Import post',
+    }),
   ])
 # ---

@@ -18,6 +18,8 @@ from .forms import (
     AppendNoteDialogForm,
     BlogPostActionForm,
     DraftDialogForm,
+    ImportPostDialogForm,
+    ReplaceBodyDialogForm,
     RescheduleDialogForm,
     RotateTokenDialogForm,
     SetStatusDialogForm,
@@ -91,14 +93,14 @@ class BlogPostAdmin(DjangoQLSearchMixin, ModelAdmin):
     action_form = BlogPostActionForm
     actions = (publish_posts, assign_editor, "archive_selected")
     # Changelist top, incl. a dropdown group.
-    actions_list = ("export_all_posts", {"title": "More", "items": ("create_draft",)})
+    actions_list = ("export_all_posts", {"title": "More", "items": ("create_draft", "import_post")})
     # Each changelist row; feature_post is also a detail action (one tool).
     actions_row = ("feature_post", "set_status")
     # Changeform top, incl. a dropdown group.
     actions_detail = (
         "feature_post",
         "publish_post",
-        {"title": "More", "items": ("append_note",)},
+        {"title": "More", "items": ("append_note", "replace_body")},
         "pin_post",
     )
     # Runs while saving the changeform — not exposed over MCP yet.
@@ -175,6 +177,27 @@ class BlogPostAdmin(DjangoQLSearchMixin, ModelAdmin):
         post.body = f"{post.body}\n\n{form.cleaned_data['note']}".strip()
         post.save(update_fields=["body"])
         return HttpResponseRedirect(reverse("admin:blog_blogpost_change", args=[object_id]))
+
+    @action(
+        description="Import post",
+        dialog={"title": "Import post", "form_class": ImportPostDialogForm},
+    )
+    def import_post(self, request, form):
+        file = form.cleaned_data["attachment"]
+        BlogPost.objects.create(
+            title=form.cleaned_data["title"], body=file.read().decode(), author=request.user
+        )
+        self.message_user(request, f"Imported {request.FILES['attachment'].name!r}.")
+
+    @action(
+        description="Replace body",
+        dialog={"title": "Replace body from a file", "form_class": ReplaceBodyDialogForm},
+    )
+    def replace_body(self, request, form, object_id):
+        file = form.cleaned_data["attachment"]
+        body = file.read().decode() if file else ""
+        BlogPost.objects.filter(pk=object_id).update(body=body)
+        self.message_user(request, f"FILES: {sorted(request.FILES)}, POST: {sorted(request.POST)}.")
 
     @action(description="Save and notify author", icon="send")
     def notify_author_on_save(self, request, obj):
