@@ -24,8 +24,8 @@ classifiers = [
 ]
 dependencies = [
     "django>=5.2",
-    "django-unfold>=0.111.0",
-    "fastmcp>=4.1.4,<5",
+    "django-unfold>=0.112.0",
+    "fastmcp>=4.2.9,<5",
     "pydantic>=2.0",
 ]
 
