@@ -7,9 +7,13 @@ on:
     branches:
       - main
   workflow_dispatch:
+  # Called by publish.yml: a release is built only after the tests pass.
+  workflow_call:
 
+# A literal prefix, not github.workflow: in a called workflow that is the
+# caller's name, and the same group as the caller deadlocks.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: true
 
 # No token scopes: the job only reads this public repository.

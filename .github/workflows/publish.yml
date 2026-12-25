@@ -13,8 +13,13 @@ concurrency:
 permissions: {}
 
 jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/test.yml
+
   build:
     name: Build distributions
+    needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
