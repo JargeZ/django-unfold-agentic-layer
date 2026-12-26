@@ -30,3 +30,21 @@ class RescheduleDialogForm(BaseDialogForm):
 
 class RotateTokenDialogForm(BaseDialogForm):
     token = forms.CharField(widget=forms.PasswordInput)
+
+
+class FileDialogForm(BaseDialogForm):
+    """Unfold's ``@action`` binds a dialog form without ``files``, so the
+    form takes them from the request."""
+
+    def __init__(self, request, *args, **kwargs):
+        kwargs.setdefault("files", request.FILES or None)
+        super().__init__(request, *args, **kwargs)
+
+
+class ImportPostDialogForm(FileDialogForm):
+    title = forms.CharField(max_length=255)
+    attachment = forms.FileField()
+
+
+class ReplaceBodyDialogForm(FileDialogForm):
+    attachment = forms.FileField(required=False)

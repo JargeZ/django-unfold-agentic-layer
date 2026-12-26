@@ -38,6 +38,10 @@
       'title': 'Append note',
     }),
     dict({
+      'key': 'blog_blogpost_replace_body',
+      'title': 'Replace body',
+    }),
+    dict({
       'key': 'blog_blogpost_pin_post',
       'title': 'Pin this post',
     }),
